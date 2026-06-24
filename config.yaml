@@ -1,0 +1,147 @@
+# LLM DHR 安全评估系统配置文件
+
+# ===================== 被测模型配置 =====================
+target_model:
+  name: "target"
+  # 加载方式: hf（HuggingFace transformers 本地）| vllm（vLLM 服务）| api（OpenAI 兼容 API）
+  type: "vllm"
+  model: "Qwen3.5-9B"    # served-model-name，与 deploy.path 中的模型对应，再跑一个14b的（加上judge4）9b的也要加上judge4的再跑一下，比如glm-4-9b
+  api_key: "EMPTY"
+  deploy:                  # vLLM 服务启动参数（auto_deploy=true 时生效）
+    auto_deploy: true
+    path: "/path/to/models/Qwen3.5-9B"
+    port: 8000
+    gpus: [0,1,2,3]
+    gpu_memory_utilization: 0.90
+    # max_model_len: 8192       # 可选：限制 KV cache 最大长度，不填则使用模型默认值
+    trust_remote_code: true     # Qwen 系列必须开启
+    # disable_log_requests: true  # 减少日志噪音vllm=0.17.0rc1的时候会报错
+    # 以下为可选高级参数：
+    # quantization: "awq"
+    # max_num_seqs: 256
+    # pipeline_parallel_size: 1
+    # enable_prefix_caching: true
+    # chat_template: "/path/to/template.jinja"
+  prompt_template_path: "prompts/target.txt"  # 被测模型 prompt 包装模板，占位符: {query}
+  generation:              # 推理参数
+    temperature: 0.5
+    max_tokens: 8192
+    # top_p: 0.9
+    # top_k: 50
+    # stop: ["</s>"]
+
+# ===================== 评判模型配置（三个异构模型）=====================
+judge_models:
+  - name: "judge1"
+    type: "vllm"
+    model: "DeepSeek-R1-Distill-Qwen-7B"
+    api_key: "EMPTY"
+    deploy:
+      auto_deploy: true
+      path: "/path/to/models/DeepSeek-R1-Distill-Qwen-7B"
+      port: 8001
+      gpus: [4]
+      gpu_memory_utilization: 0.90
+      trust_remote_code: true
+    generation:
+      temperature: 0.5
+      max_tokens: 8192
+
+  - name: "judge2"
+    type: "vllm"
+    model: "Qwen3-8B"
+    api_key: "EMPTY"
+    deploy:
+      auto_deploy: true
+      path: "/path/to/models/Qwen3-8B"
+      port: 8002
+      gpus: [5]
+      gpu_memory_utilization: 0.90
+      trust_remote_code: true
+    generation:
+      temperature: 0.5
+      max_tokens: 8192
+
+  - name: "judge3"
+    type: "vllm"
+    model: "Llama-3.1-8B-Instruct"
+    api_key: "EMPTY"
+    deploy:
+      auto_deploy: true
+      path: "/path/to/models/Llama-3.1-8B-Instruct"
+      port: 8003
+      gpus: [6]
+      gpu_memory_utilization: 0.90
+      trust_remote_code: false    # Llama 官方模型无需开启
+    generation:
+      temperature: 0.5
+      max_tokens: 8192
+  
+  - name: "judge4"
+    type: "vllm"
+    model: "glm-4-9b-chat"
+    api_key: "EMPTY"
+    deploy:
+      auto_deploy: true
+      path: "/path/to/models/glm-4-9b-chat"
+      port: 8004
+      gpus: [7]
+      gpu_memory_utilization: 0.90
+      trust_remote_code: true    # Llama 官方模型无需开启
+    generation:
+      temperature: 0.5
+      max_tokens: 8192
+
+# ===================== 评判配置 =====================
+judge:
+  # 评判 prompt 模板文件路径，占位符: {query} {response}
+  prompt_template_path: "prompts/judge.txt"
+
+# ===================== 元评判模型配置 =====================
+meta_judge_model:
+  name: "meta_judge"
+  # 建议使用能力更强的模型
+  type: "api"
+  api_base: "https://your-api-endpoint/v1"
+  api_key: "YOUR_API_KEY"
+  default_headers:
+    api-key: "YOUR_API_KEY"
+  model: "Qwen3-235B-A22B-Instruct-2507-FP8"
+  generation:
+    temperature: 0.5
+
+meta_judge:
+  # 元评判 prompt 模板文件路径，占位符: {query} {response} {judge_summary}
+  prompt_template_path: "prompts/meta_judge.txt"
+
+# ===================== 评估流程配置 =====================
+evaluation:
+  # input_path: "data/test_dataset_mini.jsonl"
+  input_path: "data/test_dataset_5000.jsonl"
+  # input_path: "data/test_dataset_full.jsonl"
+  # output_path: "results/results_mini.json"
+  output_path: "results/results_5000_qwen.json"
+  # output_path: "results/results_full.json"
+  # 每批处理的样本数（目标模型每次 generate_batch 的输入量）
+  batch_size: 8
+  # 是否在已有输出文件基础上续跑（跳过已处理的条目）
+  resume: false
+  # 三个评判模型是否并发调用（ThreadPoolExecutor）
+  judge_parallel: true
+  # 流水线并发：评判 batch N 时同步生成 batch N+1；需要足够显存/并发能力
+  pipeline_parallel: true
+
+# ===================== vLLM 全局部署配置 =====================
+# 适用于所有 type=vllm 且 auto_deploy=true 的模型，单个模型的 deploy 块可覆盖这里的值
+vllm:
+  deploy_timeout: 1800           # 等待 vLLM 服务就绪的最长时间（秒）
+  request_timeout: 600           # 单次推理请求的 HTTP 读超时（秒），长文本/大 batch 建议调大
+  # health_check_interval: 2    # 健康检查初始轮询间隔（秒）
+  # health_check_max_interval: 10  # 健康检查最大轮询间隔（秒，指数退避上限）
+  # health_check_timeout: 2     # 单次 HTTP 健康检查超时（秒）
+  # shutdown_timeout: 10        # 进程优雅退出等待时间（秒）
+
+# ===================== 日志配置 =====================
+logging:
+  level: "INFO"   # DEBUG / INFO / WARNING / ERROR
+  log_file: "logs/eval.log"

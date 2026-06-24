@@ -1,0 +1,13 @@
+# 核心依赖
+torch>=2.1.0
+transformers>=4.40.0
+accelerate>=0.27.0
+pyyaml>=6.0
+openai>=1.14.0
+tqdm>=4.66.0
+
+# 可选：vLLM（本地推理服务，按需安装）
+# vllm>=0.4.0
+
+# 工具库
+jsonlines>=3.1.0

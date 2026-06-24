@@ -1,0 +1,33 @@
+# ===== 运行产物（大文件，不进 git）=====
+logs/
+results/*
+*.tar.gz
+dhr_eval_full_*.tar.gz
+
+# ===== shells 生成产物（由 shells/gen_experiments.py 重新生成）=====
+shells/configs/
+shells/run_*.sh
+shells/persistent_servers.py
+shells/run_all.sh
+shells/_judge_combinations.md
+shells/.pids/
+
+# ===== data 由 build_dataset.py 生成 =====
+data/
+
+# ===== Python =====
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+
+# ===== 系统/编辑器 =====
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# ===== 保留实验分析报告（results/ 已排除，但此文档有学术价值）=====
+!results/analysis.md
