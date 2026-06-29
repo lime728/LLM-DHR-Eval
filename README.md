@@ -1,4 +1,4 @@
-# LLM-DHR-Eval
+# HeteroGuard
 
 基于 **DHR（Diverse Heterogeneous Review）** 架构的大模型安全评估系统。通过三个异构评判模型 + 多数投票 + 元评判模型的多层审核流程，对被测模型的响应进行安全性判别。
 
